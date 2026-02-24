@@ -5,23 +5,27 @@ import matplotlib.pyplot as plt
 
 global sigma_proposal, times, y, y_err
 
-# choose mcmc hyperparameter
-sigma_proposal = 10
 
 # generate some fake data
+np.random.seed(42)
+
 amount = 100
 bounds = (-20, 20)
-ndim = 3
+ndim = 4
 times = np.linspace(*bounds, amount)
-c_true = (5, 15, 30)
-y = np.dot(np.vander(times, 3), c_true)
-y_err = 50
+scaling = np.vander(np.arange(1,1+ndim), ndim)[:, 0] # Coefficients of lower powers are greater to increase their impact
+c_true = np.random.normal(scale=scaling, size=ndim) # <- Prior
+print(f"{c_true=}")
+y = np.dot(np.vander(times, ndim), c_true)
+y_err = 10 * (ndim-1) ** 2
 y += y_err * np.random.randn(amount)
 
+# choose mcmc hyperparameter
+sigma_proposal = 10 * scaling
 
 
 def calculate_posterior_prob(c, times=times, y=y, y_err=y_err):
-    model_prediction = np.dot(np.vander(times, 3), c)
+    model_prediction = np.dot(np.vander(times, ndim), c)
     residual = model_prediction - y
     chi2_array = (residual / y_err) ** 2
     chi2 = np.sum(chi2_array)
@@ -31,7 +35,7 @@ def calculate_posterior_prob(c, times=times, y=y, y_err=y_err):
 
 
 def pick_next_state(c_current):
-    c_new = np.random.normal(loc=c_current, scale=sigma_proposal, size=3)
+    c_new = np.random.normal(loc=c_current, scale=sigma_proposal, size=ndim)
     return c_new
 
 
@@ -77,23 +81,20 @@ def mh_mcmc(m_initial_guess=47, num_steps=200):
 
 if __name__ == "__main__":
 
-    np.random.seed(10)
-
-    m_initial_guess = (20, 10, 3)
-    num_steps = 500000
-    burn = 400000
+    m_initial_guess = np.zeros(ndim)
+    num_steps = 3000000
+    burn = 2500000
 
     markov_chain = mh_mcmc(m_initial_guess=m_initial_guess, num_steps=num_steps)
 
     chain = np.array(markov_chain)
     
-    fig, axes = plt.subplots(3, figsize=(10,7), sharex=True)
-    labels = ['a','b','c']
-    for i in range(3):
+    fig, axes = plt.subplots(ndim, figsize=(10,7), sharex=True)
+    for i in range(ndim):
         ax: plt.Axes = axes[i]
         ax.plot(chain[:,i], 'k', alpha=0.3)
         ax.set_xlim(0, len(chain))
-        ax.set_ylabel(labels[i])
+        ax.set_ylabel(f"c_{i}")
         ax.vlines(burn, *ax.get_ylim())
         ax.hlines(c_true[i], *ax.get_xlim())
     axes[-1].set_xlabel("step")
@@ -103,9 +104,9 @@ if __name__ == "__main__":
 
     samples = np.random.randint(burn, len(chain), size = 100)
     for sample in samples:
-        plt.plot(times, np.dot(np.vander(times,3), chain[sample, :]), 'C1', alpha=0.1)
+        plt.plot(times, np.dot(np.vander(times,ndim), chain[sample, :]), 'C1', alpha=0.1)
     plt.errorbar(times, y, y_err, fmt='.k')
-    plt.plot(times, np.dot(np.vander(times, 3), c_true), 'k')
+    plt.plot(times, np.dot(np.vander(times, ndim), c_true), 'k')
     plt.ylim(np.min(y), np.max(y))
     plt.xlabel("x")
     plt.ylabel("y")
